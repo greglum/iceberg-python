@@ -722,6 +722,15 @@ def test_json_deserialization_rejects_non_utc_timestamptz_nano_offset() -> None:
         conversions.from_json(TimestamptzNanoType(), "2007-12-03T10:15:30+01:00")
 
 
+def test_json_deserialization_nano_precision_range() -> None:
+    """Nanosecond JSON deserialization rejects datetime inputs outside signed 64-bit range."""
+    for field_type, tz in ((TimestampNanoType(), None), (TimestamptzNanoType(), UTC)):
+        assert conversions.from_json(field_type, datetime(2262, 4, 11, 23, 47, 16, tzinfo=tz)) == 9223372036000000000
+        for out_of_range in (datetime(1677, 9, 21, 0, 12, 43, tzinfo=tz), datetime(2262, 4, 11, 23, 47, 17, tzinfo=tz)):
+            with pytest.raises(ValueError, match=f"Cannot deserialize value, value is not a valid {field_type}:"):
+                conversions.from_json(field_type, out_of_range)
+
+
 def test_unknown_type_conversions() -> None:
     """Unknown values are always null, so they have no binary or partition representation."""
     unknown = UnknownType()

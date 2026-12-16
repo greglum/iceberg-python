@@ -1171,3 +1171,24 @@ def test_nested_field_nanosecond_defaults() -> None:
 
         assert field.initial_default == 1510871468123456789
         assert field.model_dump()["initial-default"] == expected_json
+
+
+def test_nested_field_nanosecond_defaults_range() -> None:
+    """Nanosecond defaults enforce signed 64-bit storage bounds."""
+    for field_type, suffix in ((TimestampNanoType(), ""), (TimestamptzNanoType(), "+00:00")):
+        for key in ("initial-default", "write-default"):
+            attr = key.replace("-", "_")
+            for raw, expected in (
+                (f"1677-09-21T00:12:43.145224192{suffix}", LongType.min),
+                (f"2262-04-11T23:47:16.854775807{suffix}", LongType.max),
+            ):
+                field = NestedField.model_validate_json(json.dumps({"id": 1, "name": "ts", "type": str(field_type), key: raw}))
+                assert getattr(field, attr) == expected
+            for invalid in (
+                f"1677-09-21T00:12:43.145224191{suffix}",
+                f"2262-04-11T23:47:16.854775808{suffix}",
+                LongType.min - 1,
+                LongType.max + 1,
+            ):
+                with pytest.raises(ValueError, match=f"Cannot deserialize value, value is not a valid {field_type}:"):
+                    NestedField.model_validate_json(json.dumps({"id": 1, "name": "ts", "type": str(field_type), key: invalid}))

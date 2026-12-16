@@ -679,38 +679,28 @@ def _(primitive_type: TimestamptzType, val: Any) -> datetime:
 
 
 @from_json.register(TimestampNanoType)
-def _(primitive_type: TimestampNanoType, val: Any) -> int:
-    """JSON ISO8601 string into nanoseconds since epoch.
-
-    Python datetime cannot hold nanoseconds, so the value stays an int.
-    """
-    if isinstance(val, str):
-        return timestamp_to_nanos(val)
-    elif isinstance(val, datetime):
-        return datetime_to_nanos(val)
-    elif isinstance(val, int) and not isinstance(val, bool):
-        return val
-    else:
-        raise ValueError(f"Cannot deserialize value, value is not a valid {primitive_type}: {val!r}")
-
-
 @from_json.register(TimestamptzNanoType)
-def _(primitive_type: TimestamptzNanoType, val: Any) -> int:
+def _(primitive_type: TimestampNanoType | TimestamptzNanoType, val: Any) -> int:
     """JSON ISO8601 string into nanoseconds since epoch.
 
     Python datetime cannot hold nanoseconds, so the value stays an int.
     """
     if isinstance(val, str):
-        nanos = timestamptz_to_nanos(val)
-        if not is_utc_timestamptz(val):
-            raise ValueError(f"Cannot parse default as a {TimestamptzNanoType()} value: {val}, offset must be +00:00")
-        return nanos
+        if isinstance(primitive_type, TimestamptzNanoType):
+            nanos = timestamptz_to_nanos(val)
+            if not is_utc_timestamptz(val):
+                raise ValueError(f"Cannot parse default as a {primitive_type} value: {val}, offset must be +00:00")
+        else:
+            nanos = timestamp_to_nanos(val)
     elif isinstance(val, datetime):
-        return datetime_to_nanos(val)
+        nanos = datetime_to_nanos(val)
     elif isinstance(val, int) and not isinstance(val, bool):
-        return val
+        nanos = val
     else:
         raise ValueError(f"Cannot deserialize value, value is not a valid {primitive_type}: {val!r}")
+    if not LongType.min <= nanos <= LongType.max:
+        raise ValueError(f"Cannot deserialize value, value is not a valid {primitive_type}: {val!r}")
+    return nanos
 
 
 @from_json.register(FloatType)
