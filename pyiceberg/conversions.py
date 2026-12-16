@@ -768,6 +768,8 @@ def _(primitive_type: DecimalType, val: Any) -> Decimal:
     if isinstance(val, Decimal):
         decimal_val = val
     elif isinstance(val, str):
+        if "_" in val or val != val.strip():
+            raise ValueError(f"Cannot deserialize value, value is not a valid {primitive_type}: {val!r}")
         try:
             decimal_val = Decimal(val)
         except InvalidOperation as e:
