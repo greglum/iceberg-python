@@ -42,6 +42,7 @@ from pyiceberg.table.snapshots import (
     MetadataLogEntry,
     Snapshot,
     SnapshotLogEntry,
+    _validate_appended_snapshot_log,
 )
 from pyiceberg.table.sorting import SortOrder
 from pyiceberg.table.statistics import (
@@ -834,6 +835,9 @@ def update_table_metadata(
     if intermediate_snapshot_ids := context.intermediate_snapshot_ids(new_metadata.current_snapshot_id):
         snapshot_log = [entry for entry in new_metadata.snapshot_log if entry.snapshot_id not in intermediate_snapshot_ids]
         new_metadata = new_metadata.model_copy(update={"snapshot_log": snapshot_log})
+
+    removed_ids = {sid for u in context._updates if isinstance(u, RemoveSnapshotsUpdate) for sid in u.snapshot_ids}
+    _validate_appended_snapshot_log(base_metadata.snapshot_log, new_metadata.snapshot_log, removed_ids)
 
     # last_updated_ms must not precede the base's, which becomes the latest metadata-log entry
     if context.has_changes():

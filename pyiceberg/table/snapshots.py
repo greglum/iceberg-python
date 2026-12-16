@@ -565,3 +565,23 @@ def latest_ancestor_before_timestamp(table_metadata: TableMetadata, timestamp_ms
             result_timestamp = ancestor.timestamp_ms
 
     return result
+
+
+_SNAPSHOT_LOG_TIMESTAMP_TOLERANCE_MS = 60_000
+
+
+def _validate_appended_snapshot_log(
+    base_snapshot_log: list[SnapshotLogEntry],
+    new_snapshot_log: list[SnapshotLogEntry],
+    removed_snapshot_ids: set[int],
+) -> None:
+    """Validate newly appended snapshot-log entries against the 60,000 ms clock-skew tolerance."""
+    base_count = sum(1 for entry in base_snapshot_log if entry.snapshot_id not in removed_snapshot_ids)
+    for idx in range(max(1, base_count), len(new_snapshot_log)):
+        prev_ms = new_snapshot_log[idx - 1].timestamp_ms
+        cur_ms = new_snapshot_log[idx].timestamp_ms
+        if cur_ms - prev_ms < -_SNAPSHOT_LOG_TIMESTAMP_TOLERANCE_MS:
+            raise ValueError(
+                f"Snapshot log timestamp {cur_ms} precedes previous entry {prev_ms} "
+                f"by more than {_SNAPSHOT_LOG_TIMESTAMP_TOLERANCE_MS} ms"
+            )
