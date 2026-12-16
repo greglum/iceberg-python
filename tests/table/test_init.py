@@ -2157,6 +2157,14 @@ def test_update_metadata_add_update_sort_order(table_v2: Table) -> None:
     assert new_metadata.last_updated_ms > table_v2.metadata.last_updated_ms
 
 
+def test_update_metadata_reset_to_unsorted_sort_order(table_v2: Table) -> None:
+    new_metadata = update_table_metadata(
+        table_v2.metadata,
+        (AddSortOrderUpdate(sort_order=UNSORTED_SORT_ORDER), SetDefaultSortOrderUpdate(sort_order_id=-1)),
+    )
+    assert new_metadata.default_sort_order_id == UNSORTED_SORT_ORDER.order_id
+
+
 def test_update_metadata_update_sort_order_invalid(table_v2: Table) -> None:
     with pytest.raises(ValueError, match="Cannot set current sort order to the last added one when no sort order has been added"):
         update_table_metadata(table_v2.metadata, (SetDefaultSortOrderUpdate(sort_order_id=-1),))

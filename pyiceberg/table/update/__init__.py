@@ -287,9 +287,9 @@ class _TableMetadataUpdateContext:
     def is_added_partition_spec(self, spec_id: int) -> bool:
         return any(update.spec.spec_id == spec_id for update in self._updates if isinstance(update, AddPartitionSpecUpdate))
 
-    def is_added_sort_order(self, sort_order_id: int) -> bool:
-        return any(
-            update.sort_order.order_id == sort_order_id for update in self._updates if isinstance(update, AddSortOrderUpdate)
+    def last_added_sort_order_id(self) -> int | None:
+        return next(
+            (update.sort_order.order_id for update in reversed(self._updates) if isinstance(update, AddSortOrderUpdate)), None
         )
 
     def intermediate_snapshot_ids(self, current_snapshot_id: int | None) -> set[int]:
@@ -690,10 +690,10 @@ def _(
 ) -> TableMetadata:
     new_sort_order_id = update.sort_order_id
     if new_sort_order_id == -1:
-        # The last added sort order should be in base_metadata.sort_orders at this point
-        new_sort_order_id = max(sort_order.order_id for sort_order in base_metadata.sort_orders)
-        if not context.is_added_sort_order(new_sort_order_id):
+        last_added_sort_order_id = context.last_added_sort_order_id()
+        if last_added_sort_order_id is None:
             raise ValueError("Cannot set current sort order to the last added one when no sort order has been added")
+        new_sort_order_id = last_added_sort_order_id
 
     if new_sort_order_id == base_metadata.default_sort_order_id:
         return base_metadata
