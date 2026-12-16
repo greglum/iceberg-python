@@ -325,11 +325,54 @@ def test_key_cols_misaligned(catalog: Catalog) -> None:
     table = catalog.create_table(identifier, df.schema)
 
     table.append(df)
+    snapshots_before = list(table.snapshots())
 
     df_src = ctx.sql("select 1 as item_id, date '2021-05-01' as order_date, 'B' as order_type").to_arrow_table()
 
-    with pytest.raises(Exception, match=r"""Field ".*" does not exist in schema"""):
+    with pytest.raises(ValueError, match=r"Join columns not found in source DataFrame: order_id"):
         table.upsert(df=df_src, join_cols=["order_id"])
+
+    with pytest.raises(ValueError, match=r"Join columns not found in table schema: item_id"):
+        table.upsert(df=df_src, join_cols=["item_id"])
+
+    assert list(table.snapshots()) == snapshots_before
+
+
+def test_upsert_invalid_join_cols(catalog: Catalog) -> None:
+    """Test that malformed or duplicate join_cols fail with ValueError without committing a snapshot."""
+    identifier = "default.test_upsert_invalid_join_cols"
+    _drop_table(catalog, identifier)
+
+    arrow_schema = pa.schema(
+        [
+            pa.field("id", pa.int32(), nullable=False),
+            pa.field("name", pa.string(), nullable=True),
+        ]
+    )
+    table = catalog.create_table(identifier, arrow_schema)
+    initial_df = pa.Table.from_pylist([{"id": 1, "name": "a"}], schema=arrow_schema)
+    table.append(initial_df)
+    snapshots_before = list(table.snapshots())
+
+    update_df = pa.Table.from_pylist([{"id": 1, "name": "b"}], schema=arrow_schema)
+
+    invalid_cases: list[tuple[object, str]] = [
+        ("id", r"join_cols must be a sequence of column names, got str: 'id'"),
+        (b"id", r"join_cols must be a sequence of column names, got bytes"),
+        ("", r"join_cols must be a sequence of column names, got str: ''"),
+        ({"id"}, r"join_cols must be a sequence of column names, got set"),
+        ([""], r"join_cols must contain non-empty string column names"),
+        ([123], r"join_cols must contain non-empty string column names"),
+        (["id", "id"], r"Duplicate column names in join_cols: id"),
+    ]
+    for bad_join_cols, pattern in invalid_cases:
+        with pytest.raises(ValueError, match=pattern):
+            table.upsert(df=update_df, join_cols=bad_join_cols)  # type: ignore[arg-type]
+
+    with pytest.raises(ValueError, match=r"Duplicate column names in join_cols: ID"):
+        table.upsert(df=update_df, join_cols=["id", "ID"], case_sensitive=False)
+
+    assert list(table.snapshots()) == snapshots_before
 
 
 def test_upsert_with_identifier_fields(catalog: Catalog) -> None:

@@ -984,20 +984,25 @@ class Transaction:
         from pyiceberg.io.pyarrow import expression_to_pyarrow
         from pyiceberg.table import upsert_util
 
+        table_schema = self.table_metadata.schema()
         if join_cols is None:
             join_cols = []
-            for field_id in self.table_metadata.schema().identifier_field_ids:
-                col = self.table_metadata.schema().find_column_name(field_id)
+            for field_id in table_schema.identifier_field_ids:
+                col = table_schema.find_column_name(field_id)
                 if col is not None:
                     join_cols.append(col)
                 else:
                     raise ValueError(f"Field-ID could not be found: {join_cols}")
+        else:
+            join_cols = upsert_util._normalize_join_cols(join_cols)
 
         if len(join_cols) == 0:
             raise ValueError("Join columns could not be found, please set identifier-field-ids or pass in explicitly.")
 
         if not when_matched_update_all and not when_not_matched_insert_all:
             raise ValueError("no upsert options selected...exiting")
+
+        upsert_util._validate_join_cols(join_cols, df.schema, table_schema, case_sensitive=case_sensitive)
 
         if upsert_util.has_duplicate_rows(df, join_cols):
             raise ValueError("Duplicate rows found in source dataset based on the key columns. No upsert executed")

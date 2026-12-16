@@ -16,6 +16,7 @@
 # under the License.
 import functools
 import operator
+from collections.abc import Sequence
 from typing import cast
 
 import pyarrow as pa
@@ -30,6 +31,50 @@ from pyiceberg.expressions import (
     IsNull,
     Or,
 )
+from pyiceberg.schema import Schema
+
+
+def _normalize_join_cols(join_cols: object) -> list[str]:
+    """Validate and normalize join_cols into a list of non-empty column names."""
+    if isinstance(join_cols, (str, bytes, bytearray)) or not isinstance(join_cols, Sequence):
+        raise ValueError(f"join_cols must be a sequence of column names, got {type(join_cols).__name__}: {join_cols!r}")
+
+    normalized: list[str] = []
+    for col in join_cols:
+        if not isinstance(col, str) or not col:
+            raise ValueError(f"join_cols must contain non-empty string column names, got {col!r}")
+        normalized.append(col)
+    return normalized
+
+
+def _validate_join_cols(
+    join_cols: list[str],
+    source_schema: pa.Schema,
+    table_schema: Schema,
+    case_sensitive: bool,
+) -> None:
+    """Validate join_cols for duplicates and missing source or table columns."""
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    for col in join_cols:
+        key = col if case_sensitive else col.lower()
+        if key in seen:
+            duplicates.append(col)
+        else:
+            seen.add(key)
+    if duplicates:
+        raise ValueError(f"Duplicate column names in join_cols: {', '.join(dict.fromkeys(duplicates))}")
+
+    source_cols = set(source_schema.names)
+    missing_source_cols = [col for col in join_cols if col not in source_cols]
+    if missing_source_cols:
+        raise ValueError(f"Join columns not found in source DataFrame: {', '.join(missing_source_cols)}")
+
+    missing_table_cols = [
+        col for col in join_cols if table_schema._find_field_or_none(col, case_sensitive=case_sensitive) is None
+    ]
+    if missing_table_cols:
+        raise ValueError(f"Join columns not found in table schema: {', '.join(missing_table_cols)}")
 
 
 def create_match_filter(df: pyarrow_table, join_cols: list[str]) -> BooleanExpression:
