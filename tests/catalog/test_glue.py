@@ -14,7 +14,10 @@
 #  KIND, either express or implied.  See the License for the
 #  specific language governing permissions and limitations
 #  under the License.
+import copy
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest import mock
 
@@ -46,6 +49,7 @@ from pyiceberg.typedef import Properties
 from pyiceberg.types import IntegerType
 from tests.conftest import (
     BUCKET_NAME,
+    EXAMPLE_TABLE_METADATA_V3,
     TABLE_METADATA_LOCATION_REGEX,
     UNIFIED_AWS_SESSION_PROPERTIES,
 )
@@ -1537,6 +1541,35 @@ def test_register_table_with_given_location(
     table = test_catalog.register_table(identifier, location)
     assert table.name() == identifier
     assert test_catalog.table_exists(identifier) is True
+
+
+@mock_aws
+def test_register_table_with_geospatial_types(_glue: boto3.client, tmp_path: Path, database_name: str, table_name: str) -> None:
+    metadata = copy.deepcopy(EXAMPLE_TABLE_METADATA_V3)
+    metadata["last-column-id"] = 10
+    metadata["schemas"][1]["fields"] += [
+        {"id": 7, "name": "geom", "required": False, "type": "geometry(EPSG:3857)"},
+        {"id": 8, "name": "geog", "required": False, "type": "geography"},
+        {
+            "id": 9,
+            "name": "location",
+            "required": False,
+            "type": {"type": "struct", "fields": [{"id": 10, "name": "point", "required": False, "type": "geometry"}]},
+        },
+    ]
+    metadata_location = str(tmp_path / "v3.metadata.json")
+    with open(metadata_location, "w") as f:
+        json.dump(metadata, f)
+    test_catalog = GlueCatalog("glue", client=None)
+    test_catalog.create_namespace(namespace=database_name)
+    test_catalog.register_table((database_name, table_name), metadata_location)
+
+    # Java's IcebergToGlueConverter writes the lowercased type ID, without CRS or algorithm
+    columns = _glue.get_table(DatabaseName=database_name, Name=table_name)["Table"]["StorageDescriptor"]["Columns"]
+    column_types = {column["Name"]: column["Type"] for column in columns}
+    assert column_types["geom"] == "geometry"
+    assert column_types["geog"] == "geography"
+    assert column_types["location"] == "struct<point:geometry>"
 
 
 @mock_aws

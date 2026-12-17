@@ -84,6 +84,8 @@ from pyiceberg.types import (
     DoubleType,
     FixedType,
     FloatType,
+    GeographyType,
+    GeometryType,
     IntegerType,
     ListType,
     LongType,
@@ -198,6 +200,8 @@ GLUE_PRIMITIVE_TYPES = {
     TimestamptzType: "timestamp",
     FixedType: "binary",
     BinaryType: "binary",
+    GeometryType: "geometry",
+    GeographyType: "geography",
 }
 
 
